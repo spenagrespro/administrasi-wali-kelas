@@ -1,0 +1,52 @@
+# Administrasi Wali Kelas
+
+Starter aplikasi web React + Supabase. Aplikasi memerlukan proyek Supabase aktif sebelum dapat digunakan. Jangan menganggap aplikasi online/siap produksi sebelum konfigurasi dan pengujian selesai.
+
+## Fitur yang tersedia pada starter
+- Login email/kata sandi melalui Supabase Auth (daftar akun dan masuk).
+- Pengaturan nama sekolah, jenjang, kelas, wali kelas, semester, tahun pelajaran, warna.
+- CRUD data siswa, absensi, catatan perkembangan, pelanggaran/pembinaan, prestasi, nilai, dan jadwal.
+- Pencarian pada daftar data, ekspor Excel/PDF untuk modul, laporan riwayat absensi siswa.
+- Backup JSON dan pemulihan upsert.
+- Dashboard statistik siswa dan ringkasan seluruh catatan absensi.
+- Layout responsif.
+
+## Menjalankan lokal
+1. Buat proyek di https://supabase.com/dashboard.
+2. Di Project Settings → API, salin Project URL dan publishable key (atau anon key).
+3. Salin `.env.example` menjadi `.env`, lalu isi:
+   - `VITE_SUPABASE_URL`
+   - `VITE_SUPABASE_ANON_KEY`
+4. Buka SQL Editor Supabase dan jalankan seluruh `supabase/schema.sql`.
+5. Authentication → Providers, aktifkan Email. Untuk uji awal, atur email confirmation sesuai kebijakan sekolah.
+6. Jalankan:
+   ```bash
+   npm install
+   npm run dev
+   ```
+7. Buka alamat lokal yang ditampilkan Vite.
+
+## Deploy ke Vercel
+1. Push folder proyek ke repository Git.
+2. Import repository di https://vercel.com/new.
+3. Tambahkan Environment Variables `VITE_SUPABASE_URL` dan `VITE_SUPABASE_ANON_KEY`.
+4. Build command `npm run build`, output `dist`.
+5. Deploy. Tambahkan domain produksi di Supabase Authentication → URL Configuration → Site URL dan Redirect URLs.
+
+## Deploy ke Netlify
+1. Import repository di https://app.netlify.com/.
+2. Build command `npm run build`; publish directory `dist`.
+3. Tambahkan dua environment variables Supabase seperti di atas.
+4. Deploy. File `netlify.toml` sudah menyediakan fallback SPA.
+
+## Keamanan dan batasan yang wajib ditinjau
+- Gunakan hanya publishable/anon key di browser. **JANGAN PERNAH** memasukkan `service_role` key ke frontend, Git, atau file `.env` yang dibundel.
+- RLS pada SQL ini membatasi akses ke pengguna terautentikasi, tetapi semua akun terautentikasi dalam satu proyek dapat melihat/mengelola data yang sama. Cocok hanya untuk instalasi satu sekolah dengan akun wali kelas yang dipercaya. Untuk multi-sekolah/multi-kelas, tambahkan profil, `school_id`/`class_id`, dan policy RLS berbasis keanggotaan sebelum produksi.
+- Batasi pendaftaran akun (invite-only) sebelum mengisi data siswa. Atur kebijakan kata sandi, MFA bila tersedia, dan daftar pengguna yang berwenang.
+- Backup JSON adalah ekspor manual dari browser. Aktifkan backup database terjadwal/PITR sesuai paket Supabase dan kebijakan retensi sekolah. Uji pemulihan secara berkala.
+- Foto siswa: kolom `photo_url` tersedia, tetapi upload/storage dan tampilan foto belum diimplementasikan pada starter ini.
+- Rekap bulanan/semester, filter rentang tanggal, impor massal, dan cetak laporan naratif lengkap perlu disempurnakan sesuai format sekolah.
+- Sebelum produksi, lakukan uji CRUD, hak akses, backup-restore, validasi data, serta review privasi dan persetujuan pengelolaan data anak.
+
+## Status
+Ini adalah source project siap dikonfigurasi dan dideploy, **bukan layanan yang sudah di-hosting atau sudah terhubung ke Supabase milik Anda**. Tidak ada kredensial atau data sekolah yang ditanam di dalam paket.
