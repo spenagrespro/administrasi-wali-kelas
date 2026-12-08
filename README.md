@@ -50,3 +50,17 @@ Starter aplikasi web React + Supabase. Aplikasi memerlukan proyek Supabase aktif
 
 ## Status
 Ini adalah source project siap dikonfigurasi dan dideploy, **bukan layanan yang sudah di-hosting atau sudah terhubung ke Supabase milik Anda**. Tidak ada kredensial atau data sekolah yang ditanam di dalam paket.
+
+
+## Import Data Siswa dari Excel
+
+Pada menu **Data Siswa**, pilih **Import Excel**. Unduh template yang disediakan aplikasi, isi data siswa, lalu unggah file `.xlsx` atau `.xls`.
+
+Kolom template: NIS, NISN, Nama Lengkap, Tempat Lahir, Tanggal Lahir, Jenis Kelamin, Alamat, Nama Orang Tua, Telepon Orang Tua.
+
+- Nama lengkap wajib diisi.
+- Tanggal lahir dapat diisi dengan format `YYYY-MM-DD` atau `DD/MM/YYYY`.
+- Jenis kelamin yang dikenali: `Laki-laki`/`L` dan `Perempuan`/`P`.
+- Baris dengan NIS atau NISN yang sudah terdaftar akan dilewati.
+- Import hanya menambahkan data baru; tidak menghapus atau memperbarui data yang sudah ada.
+- Fitur ini tidak memerlukan perubahan skema database Supabase.
