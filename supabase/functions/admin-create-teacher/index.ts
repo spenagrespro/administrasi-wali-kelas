@@ -13,14 +13,19 @@ Deno.serve(async (req) => {
   })
   try {
     const url = Deno.env.get('SUPABASE_URL')!
-    const anon = Deno.env.get('SUPABASE_ANON_KEY')!
-    const serviceKey = Deno.env.get('SUPABASE_SERVICE_ROLE_KEY')!
+    const publishableKeys = JSON.parse(Deno.env.get('SUPABASE_PUBLISHABLE_KEYS') || '{}')
+    const secretKeys = JSON.parse(Deno.env.get('SUPABASE_SECRET_KEYS') || '{}')
+    const publishableKey = publishableKeys.default
+    const secretKey = secretKeys.default
+    if (!url || !publishableKey || !secretKey) {
+      return json({ error: 'Konfigurasi API key Supabase belum lengkap.' }, 500)
+    }
     const authHeader = req.headers.get('Authorization') || ''
-    const caller = createClient(url, anon, { global: { headers: { Authorization: authHeader } } })
+    const caller = createClient(url, publishableKey, { global: { headers: { Authorization: authHeader } } })
     const { data: { user }, error: userError } = await caller.auth.getUser()
     if (userError || !user) return json({ error: 'Sesi login tidak valid.' }, 401)
 
-    const admin = createClient(url, serviceKey)
+    const admin = createClient(url, secretKey)
     const { data: profile } = await admin.from('profiles').select('role,is_active').eq('user_id', user.id).maybeSingle()
     if (profile?.role !== 'admin' || profile?.is_active !== true) return json({ error: 'Hanya Admin Sekolah yang boleh menambahkan wali kelas.' }, 403)
 
