@@ -73,3 +73,13 @@ Kolom template: NIS, NISN, Nama Lengkap, Tempat Lahir, Tanggal Lahir, Jenis Kela
 - Jika siswa sudah memiliki catatan absensi pada tanggal yang sama, penyimpanan memperbarui catatan tersebut.
 - Ekspor rekap periode ke Excel dan PDF.
 - Periode semester mengikuti pengaturan tahun pelajaran: Ganjil Juli–Desember dan Genap Januari–Juni.
+
+## Catatan Perkembangan Otomatis
+Menu Catatan Perkembangan menyediakan penyusunan draf per siswa berdasarkan data Supabase yang tersedia:
+- Rekap status absensi pada rentang tanggal pilihan.
+- Nilai yang tersimpan untuk siswa (tabel nilai saat ini tidak memiliki kolom tanggal, sehingga seluruh entri nilai siswa disertakan).
+- Pelanggaran dan pembinaan beserta uraian/tindak lanjut pada rentang tanggal.
+- Prestasi pada rentang tanggal.
+- Catatan perkembangan sebelumnya pada rentang tanggal.
+
+Draf dapat ditinjau dan diedit wali kelas sebelum disimpan sebagai catatan dengan kategori `Ringkasan Otomatis`. Sistem hanya merangkum data yang tersimpan; draf tidak membuat penilaian karakter atau kesimpulan yang tidak didukung data. Tidak diperlukan perubahan skema Supabase.
