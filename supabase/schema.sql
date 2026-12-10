@@ -5,7 +5,16 @@ create table if not exists public.class_settings (
  level text default 'SMA', class_name text default 'X-A', teacher_name text,
  semester text default 'Ganjil', school_year text default '2026/2027', accent text default '#173b32',
  created_at timestamptz default now()
+
 );
+alter table public.class_settings add column if not exists npsn text;
+alter table public.class_settings add column if not exists school_address text;
+alter table public.class_settings add column if not exists school_phone text;
+alter table public.class_settings add column if not exists school_email text;
+alter table public.class_settings add column if not exists school_logo_url text;
+alter table public.class_settings add column if not exists teacher_nip text;
+alter table public.class_settings add column if not exists semester_start date;
+alter table public.class_settings add column if not exists semester_end date;
 create table if not exists public.students (
  id uuid primary key default gen_random_uuid(), nis text, nisn text, name text not null,
  birth_place text, birth_date date, gender text check(gender in ('Laki-laki','Perempuan')),
@@ -48,18 +57,3 @@ end $$;
 create index if not exists attendance_date_idx on public.attendance(attendance_date);
 create index if not exists attendance_student_idx on public.attendance(student_id);
 create index if not exists grades_student_idx on public.grades(student_id);
-
--- Kolom tambahan untuk menu Pengaturan.
--- Jalankan sekali di Supabase SQL Editor untuk memperluas menu Pengaturan.
-alter table public.class_settings add column if not exists npsn text;
-alter table public.class_settings add column if not exists school_address text;
-alter table public.class_settings add column if not exists school_phone text;
-alter table public.class_settings add column if not exists school_email text;
-alter table public.class_settings add column if not exists logo_url text;
-alter table public.class_settings add column if not exists teacher_nip text;
-alter table public.class_settings add column if not exists semester_start date;
-alter table public.class_settings add column if not exists semester_end date;
-alter table public.class_settings add column if not exists principal_name text;
-alter table public.class_settings add column if not exists principal_nip text;
-alter table public.class_settings add column if not exists report_city text default 'Gresik';
-alter table public.class_settings add column if not exists signature_url text;
