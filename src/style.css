@@ -8,3 +8,6 @@
 .development-page{display:grid;gap:16px}.development-page .form-grid{margin-top:8px}.development-page .form-grid label{display:grid;gap:7px;color:#52645a;font-size:12px;font-weight:600}.development-page .form-grid input,.development-page .form-grid select,.development-draft{width:100%;border:1px solid #dfe8e2;border-radius:8px;padding:10px 11px;background:#fbfcfb;outline:0;color:#24372e;font:inherit;font-size:13px}.development-page .stat-grid{margin:16px 0}.development-draft{min-height:240px;resize:vertical;line-height:1.6;white-space:pre-wrap}.draft-label{display:grid;gap:8px;color:#52645a;font-size:12px;font-weight:600;margin:12px 0}.development-page .modal-actions{margin-top:12px}
 .grades-page{display:grid;gap:16px}.grades-page .toolbar h3{margin:0}.grades-filters{margin:8px 0 18px}.grades-page .stat-grid{margin:12px 0 18px}.grades-page .stat-card strong{font-size:21px}.grades-page .toolbar-actions{flex-wrap:wrap}
 @media(max-width:700px){.grades-page .toolbar-actions{display:grid;grid-template-columns:repeat(2,minmax(0,1fr))}.grades-page .toolbar-actions button{justify-content:center}}
+
+/* Pengaturan */
+.settings-stack{display:grid;gap:16px}.settings-stack .panel>h3{margin-bottom:8px}.settings-stack .panel>.muted{margin:0 0 16px}.settings-stack .form-grid{margin:14px 0}.settings-stack input[type=color]{height:42px;padding:4px;max-width:100px}

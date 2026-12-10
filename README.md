@@ -106,3 +106,12 @@ Fitur ini menggunakan tabel `grades` yang sudah tersedia pada skema aplikasi, se
 ## Jadwal Pelajaran dan Import Excel
 
 Menu Jadwal Pelajaran mendukung tambah, edit, hapus, pencarian, filter hari, ekspor Excel/PDF, template Excel, dan impor `.xlsx`/`.xls`. Kolom template: Hari, Jam Mulai, Jam Selesai, Mata Pelajaran, Guru Pengampu, Ruang. Kolom wajib: Hari (Senin–Sabtu), jam mulai, jam selesai, dan mata pelajaran. Waktu menggunakan format HH:MM. Sistem memeriksa jam selesai, benturan antarbaris impor, dan benturan dengan jadwal yang sudah tersimpan; jadwal yang bentrok dilewati saat impor. Tidak diperlukan perubahan skema Supabase karena memakai tabel `schedules` yang sudah ada.
+
+
+## Pengembangan menu Pengaturan
+Menu Pengaturan sekarang mencakup identitas sekolah (NPSN, alamat, kontak, URL logo), kelas dan tahun ajaran, periode semester, identitas wali kelas, kepala sekolah, lokasi laporan, URL tanda tangan, serta warna aplikasi.
+
+### Upgrade database Supabase
+Untuk proyek yang sudah berjalan, buka **Supabase → SQL Editor**, salin seluruh isi `supabase/migration-settings.sql`, lalu klik **Run** satu kali. Jangan jalankan ulang schema.sql pada database aktif. Kolom baru bersifat tambahan dan tidak menghapus data lama.
+
+Logo dan tanda tangan saat ini diisi menggunakan URL gambar publik yang dapat diakses browser; unggah file ke layanan penyimpanan terlebih dahulu bila diperlukan.
