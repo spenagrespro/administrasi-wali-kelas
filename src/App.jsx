@@ -300,5 +300,105 @@ function SchedulePage({settings,notify}){
 
 function Dashboard({students,settings,setPage}){const [att,setAtt]=useState([]);useEffect(()=>{supabase.from('attendance').select('status').then(({data})=>setAtt(data||[]))},[]);const counts=['Hadir','Sakit','Izin','Alpa'].map(s=>({name:s,count:att.filter(a=>a.status===s).length}));return <><section className="welcome"><div><span className="eyebrow light">RINGKASAN KELAS</span><h1>Selamat datang, Wali Kelas</h1><p>{settings.school_name} · Kelas {settings.class_name} · Tahun {settings.school_year}</p></div><div className="welcome-icon"><School size={42}/></div></section><div className="stat-grid"><Stat icon={Users} label="Total siswa" value={students.length}/><Stat icon={HeartPulse} label="Laki-laki" value={students.filter(s=>s.gender==='Laki-laki').length}/><Stat icon={Users} label="Perempuan" value={students.filter(s=>s.gender==='Perempuan').length}/><Stat icon={ClipboardCheck} label="Total catatan absensi" value={att.length}/></div><div className="dashboard-grid"><section className="panel"><div className="panel-title"><h3>Ringkasan Kehadiran</h3><span className="muted">Seluruh data absensi</span></div>{counts.map(c=><div className="attendance-line"><span>{c.name}</span><div className="progress"><i style={{width:`${att.length?c.count/att.length*100:0}%`}}/></div><b>{c.count}</b></div>)}<button className="link-btn" onClick={()=>setPage('attendance')}>Kelola absensi →</button></section><section className="panel"><h3>Akses cepat</h3><div className="quick-grid">{[['Data Siswa',Users,'students'],['Absensi',ClipboardCheck,'attendance'],['Rekap Nilai',GraduationCap,'grades'],['Jadwal',CalendarDays,'schedule']].map(([t,I,p])=><button className="quick" onClick={()=>setPage(p)}><I/><span>{t}</span></button>)}</div></section></div></>}
 function Stat({icon:Icon,label,value}){return <div className="stat-card"><div className="stat-icon"><Icon size={19}/></div><span>{label}</span><strong>{value}</strong></div>}
-function Reports({students,settings}){const [selected,setSelected]=useState(students[0]?.id||'');const [attendance,setAttendance]=useState([]);useEffect(()=>{if(selected)supabase.from('attendance').select('*').eq('student_id',selected).order('attendance_date',{ascending:false}).then(({data})=>setAttendance(data||[]))},[selected]);const student=students.find(s=>s.id===selected);function pdf(){const d=new jsPDF();d.text(settings.school_name,14,15);d.text(`Laporan perkembangan: ${student?.name||''}`,14,25);autoTable(d,{startY:32,head:[['Tanggal','Status','Keterangan']],body:attendance.map(a=>[a.attendance_date,a.status,a.note||''])});d.save(`laporan-${student?.nis||'siswa'}.pdf`)}return <section className="panel"><h3>Laporan Perkembangan Siswa</h3><label>Pilih siswa<select value={selected} onChange={e=>setSelected(e.target.value)}><option value="">Pilih siswa</option>{students.map(s=><option value={s.id}>{s.name}</option>)}</select></label>{student&&<><div className="student-summary"><b>{student.name}</b><span>NIS: {student.nis||'—'} · NISN: {student.nisn||'—'}</span><span>{student.address||'Alamat belum diisi'}</span></div><h4>Riwayat kehadiran</h4><div className="table-wrap"><table><thead><tr><th>Tanggal</th><th>Status</th><th>Keterangan</th></tr></thead><tbody>{attendance.map(a=><tr><td>{a.attendance_date}</td><td>{a.status}</td><td>{a.note}</td></tr>)}</tbody></table></div><button className="primary" onClick={pdf}><Download size={16}/> Unduh laporan PDF</button></>}</section>}
+function Reports({students,settings}){
+ const localDate=d=>`${d.getFullYear()}-${String(d.getMonth()+1).padStart(2,'0')}-${String(d.getDate()).padStart(2,'0')}`;
+ const today=localDate(new Date()), yearStart=`${String(settings.school_year||'2026/2027').slice(0,4)}-07-01`;
+ const [selected,setSelected]=useState('all'),[from,setFrom]=useState(yearStart),[to,setTo]=useState(today),[semester,setSemester]=useState(settings.semester||'Ganjil');
+ const [data,setData]=useState({attendance:[],notes:[],discipline:[],achievements:[],grades:[]}),[busy,setBusy]=useState(false),[error,setError]=useState('');
+ const [signed,setSigned]=useState({});
+ const bucket='achievement-documents';
+ useEffect(()=>{load()},[from,to]);
+ async function load(){
+  setBusy(true);setError('');
+  const specs=[
+   ['attendance','attendance','attendance_date'],
+   ['notes','student_notes','note_date'],
+   ['discipline','discipline','event_date'],
+   ['achievements','achievements','event_date']
+  ];
+  try{
+   const results=await Promise.all(specs.map(async ([key,table,col])=>{
+    const q=supabase.from(table).select('*').gte(col,from).lte(col,to).order(col,{ascending:false});
+    const {data,error}=await q;if(error)throw error;return [key,data||[]];
+   }));
+   const gradeResult=await supabase.from('grades').select('*');
+   if(gradeResult.error)throw gradeResult.error;
+   const next={...Object.fromEntries(results),grades:gradeResult.data||[]};
+   setData(next);
+   const paths=[...new Set(next.achievements.flatMap(r=>[r.photo_path,r.certificate_path]).filter(Boolean))];
+   if(paths.length){const {data:urls}=await supabase.storage.from(bucket).createSignedUrls(paths,3600);const map={};(urls||[]).forEach(x=>{if(x.path&&x.signedUrl)map[x.path]=x.signedUrl});setSigned(map)}else setSigned({});
+  }catch(e){setError(e.message||'Gagal memuat data laporan.')}
+  finally{setBusy(false)}
+ }
+ const chosen=selected==='all'?students:students.filter(s=>s.id===selected);
+ const ids=new Set(chosen.map(s=>s.id));
+ const rows={attendance:data.attendance.filter(r=>ids.has(r.student_id)),notes:data.notes.filter(r=>ids.has(r.student_id)),discipline:data.discipline.filter(r=>ids.has(r.student_id)),achievements:data.achievements.filter(r=>ids.has(r.student_id)),grades:data.grades.filter(r=>ids.has(r.student_id)&&(!semester||r.semester===semester||String(r.semester)===(semester==='Ganjil'?'1':'2')))};
+ const studentName=id=>students.find(s=>s.id===id)?.name||'Siswa';
+ const count=(arr,status)=>arr.filter(x=>x.status===status).length;
+ const avg=arr=>arr.length?(arr.reduce((n,x)=>n+Number(x.score||0),0)/arr.length).toFixed(2):'—';
+ const summary=s=>{const a=rows.attendance.filter(x=>x.student_id===s.id),n=rows.notes.filter(x=>x.student_id===s.id),d=rows.discipline.filter(x=>x.student_id===s.id),p=rows.achievements.filter(x=>x.student_id===s.id),g=rows.grades.filter(x=>x.student_id===s.id);return {a,n,d,p,g,hadir:count(a,'Hadir'),sakit:count(a,'Sakit'),izin:count(a,'Izin'),alpa:count(a,'Alpa'),avg:avg(g)}};
+ function exportExcel(){
+  const wb=XLSX.utils.book_new();
+  const add=(name,arr,fields)=>{const mapped=arr.map(r=>Object.fromEntries(fields.map(([k,l])=>[l,k==='student_id'?studentName(r[k]):(r[k]??'')])));XLSX.utils.book_append_sheet(wb,XLSX.utils.json_to_sheet(mapped.length?mapped:[Object.fromEntries(fields.map(([,l])=>[l,'']))]),name)};
+  add('Ringkasan',chosen.map(s=>({student_id:s.id,...summary(s)})).map(x=>({student_id:x.student_id,hadir:x.hadir,sakit:x.sakit,izin:x.izin,alpa:x.alpa,catatan:x.n.length,pelanggaran:x.d.filter(y=>y.type==='Pelanggaran').length,pembinaan:x.d.filter(y=>y.type==='Pembinaan').length,prestasi:x.p.length,jumlah_nilai:x.g.length,rata_rata:x.avg})),[['student_id','Nama siswa'],['hadir','Hadir'],['sakit','Sakit'],['izin','Izin'],['alpa','Alpa'],['catatan','Catatan perkembangan'],['pelanggaran','Pelanggaran'],['pembinaan','Pembinaan'],['prestasi','Prestasi'],['jumlah_nilai','Jumlah nilai'],['rata_rata','Rata-rata nilai']]);
+  add('Absensi',rows.attendance,[['student_id','Siswa'],['attendance_date','Tanggal'],['status','Status'],['note','Keterangan']]);
+  add('Perkembangan',rows.notes,[['student_id','Siswa'],['note_date','Tanggal'],['category','Kategori'],['note','Catatan']]);
+  add('Pelanggaran',rows.discipline,[['student_id','Siswa'],['event_date','Tanggal'],['type','Jenis'],['category','Kategori'],['severity','Tingkat'],['description','Uraian'],['action_taken','Tindak lanjut'],['status','Status'],['follow_up_date','Tanggal tindak lanjut']]);
+  add('Prestasi',rows.achievements,[['student_id','Siswa'],['event_date','Tanggal'],['achievement','Prestasi'],['category','Kategori'],['level','Tingkat'],['organizer','Penyelenggara'],['description','Keterangan']]);
+  add('Nilai',rows.grades,[['student_id','Siswa'],['subject','Mata pelajaran'],['semester','Semester'],['score','Nilai'],['notes','Keterangan']]);
+  XLSX.writeFile(wb,`laporan-siswa-${selected==='all'?'seluruh-kelas':(chosen[0]?.nis||'siswa')}.xlsx`);
+ }
+ function exportPdf(){
+  const doc=new jsPDF();let first=true;
+  chosen.forEach(s=>{
+   if(!first)doc.addPage();first=false;let y=16;
+   doc.setFontSize(15);doc.text(settings.school_name||'Laporan Siswa',14,y);y+=8;
+   doc.setFontSize(10);doc.text(`LAPORAN PERKEMBANGAN SISWA · ${settings.class_name||''} · ${settings.school_year||''}`,14,y);y+=7;
+   doc.text(`Nama: ${s.name}   NIS: ${s.nis||'—'}   NISN: ${s.nisn||'—'}`,14,y);y+=6;
+   doc.text(`Periode: ${from} s.d. ${to}   Semester nilai: ${semester}`,14,y);y+=5;
+   const x=summary(s);
+   doc.setFontSize(11);doc.text('Ringkasan',14,y);y+=2;
+   autoTable(doc,{startY:y,head:[['Hadir','Sakit','Izin','Alpa','Catatan','Pelanggaran','Pembinaan','Prestasi','Rata-rata']],body:[[x.hadir,x.sakit,x.izin,x.alpa,x.n.length,x.d.filter(v=>v.type==='Pelanggaran').length,x.d.filter(v=>v.type==='Pembinaan').length,x.p.length,x.avg]],theme:'grid',styles:{fontSize:8}});
+   y=doc.lastAutoTable.finalY+7;
+   const section=(title,head,body)=>{if(y>255){doc.addPage();y=16}doc.setFontSize(11);doc.text(title,14,y);autoTable(doc,{startY:y+2,head:[head],body:body.length?body:[['Tidak ada data']],theme:'striped',styles:{fontSize:8,cellPadding:2},headStyles:{fontSize:8}});y=doc.lastAutoTable.finalY+7};
+   section('Absensi',['Tanggal','Status','Keterangan'],x.a.map(v=>[v.attendance_date,v.status,v.note||'—']));
+   section('Catatan perkembangan',['Tanggal','Kategori','Catatan'],x.n.map(v=>[v.note_date,v.category||'—',v.note||'—']));
+   section('Pelanggaran & pembinaan',['Tanggal','Jenis','Tingkat','Uraian','Tindak lanjut','Status'],x.d.map(v=>[v.event_date,v.type,v.severity||'—',v.description||'—',v.action_taken||'—',v.status||'—']));
+   section('Prestasi',['Tanggal','Prestasi','Kategori','Tingkat','Penyelenggara'],x.p.map(v=>[v.event_date||'—',v.achievement,v.category||'—',v.level||'—',v.organizer||'—']));
+   section('Nilai',['Mata pelajaran','Semester','Nilai','Keterangan'],x.g.map(v=>[v.subject,v.semester||'—',v.score,v.notes||'—']));
+  });
+  doc.save(`laporan-siswa-${selected==='all'?'seluruh-kelas':(chosen[0]?.nis||'siswa')}.pdf`);
+ }
+ return <div className="report-layout">
+  <section className="panel">
+   <div className="panel-title"><div><h3>Laporan Siswa Terpadu</h3><p className="muted">Laporan mencakup absensi, perkembangan, pelanggaran/pembinaan, prestasi, dan nilai.</p></div><div className="toolbar-actions"><button className="secondary" onClick={exportExcel} disabled={busy||!chosen.length}><FileSpreadsheet size={16}/> Excel</button><button className="primary" onClick={exportPdf} disabled={busy||!chosen.length}><Download size={16}/> Cetak PDF</button></div></div>
+   <div className="form-grid">
+    <label>Ruang lingkup<select value={selected} onChange={e=>setSelected(e.target.value)}><option value="all">Seluruh siswa</option>{students.map(s=><option key={s.id} value={s.id}>{s.name} ({s.nis||'Tanpa NIS'})</option>)}</select></label>
+    <label>Semester nilai<select value={semester} onChange={e=>setSemester(e.target.value)}><option>Ganjil</option><option>Genap</option></select></label>
+    <label>Dari tanggal<input type="date" value={from} onChange={e=>setFrom(e.target.value)}/></label>
+    <label>Sampai tanggal<input type="date" value={to} onChange={e=>setTo(e.target.value)}/></label>
+   </div>
+   {error&&<p className="error">{error}</p>}{busy&&<p className="muted">Memuat data laporan...</p>}
+   <div className="stat-grid">
+    <Stat icon={ClipboardCheck} label="Data absensi" value={rows.attendance.length}/><Stat icon={BookOpen} label="Catatan perkembangan" value={rows.notes.length}/><Stat icon={ShieldAlert} label="Pelanggaran" value={rows.discipline.filter(x=>x.type==='Pelanggaran').length}/><Stat icon={Trophy} label="Prestasi" value={rows.achievements.length}/>
+   </div>
+   <div className="stat-grid"><Stat icon={GraduationCap} label="Entri nilai" value={rows.grades.length}/><Stat icon={Users} label="Siswa dilaporkan" value={chosen.length}/></div>
+  </section>
+  <section className="panel">
+   <h3>Ringkasan per siswa</h3>
+   <div className="table-wrap"><table><thead><tr><th>NIS</th><th>Nama siswa</th><th>Hadir</th><th>Sakit</th><th>Izin</th><th>Alpa</th><th>Catatan</th><th>Pelanggaran</th><th>Pembinaan</th><th>Prestasi</th><th>Rata-rata</th></tr></thead><tbody>
+   {chosen.map(s=>{const x=summary(s);return <tr key={s.id}><td>{s.nis||'—'}</td><td>{s.name}</td><td>{x.hadir}</td><td>{x.sakit}</td><td>{x.izin}</td><td>{x.alpa}</td><td>{x.n.length}</td><td>{x.d.filter(v=>v.type==='Pelanggaran').length}</td><td>{x.d.filter(v=>v.type==='Pembinaan').length}</td><td>{x.p.length}</td><td>{x.avg}</td></tr>})}
+   </tbody></table>{!chosen.length&&<div className="empty">Belum ada data siswa.</div>}</div>
+  </section>
+  {chosen.map(s=>{const x=summary(s);return <section className="panel" key={s.id}>
+   <div className="student-summary"><b>{s.name}</b><span>NIS: {s.nis||'—'} · NISN: {s.nisn||'—'} · Kelas {settings.class_name||'—'}</span><span>{settings.school_name} · Tahun ajaran {settings.school_year}</span><span>Alamat: {s.address||'—'} · Orang tua: {s.parent_name||'—'} · Telepon: {s.parent_phone||'—'}</span></div>
+   <h3>Absensi</h3><p className="muted">Hadir {x.hadir} · Sakit {x.sakit} · Izin {x.izin} · Alpa {x.alpa}</p>
+   <div className="table-wrap"><table><thead><tr><th>Tanggal</th><th>Status</th><th>Keterangan</th></tr></thead><tbody>{x.a.map(v=><tr key={v.id}><td>{v.attendance_date}</td><td>{v.status}</td><td>{v.note||'—'}</td></tr>)}</tbody></table>{!x.a.length&&<div className="empty">Tidak ada data absensi pada periode ini.</div>}</div>
+   <h3>Catatan perkembangan</h3><div className="table-wrap"><table><thead><tr><th>Tanggal</th><th>Kategori</th><th>Catatan</th></tr></thead><tbody>{x.n.map(v=><tr key={v.id}><td>{v.note_date}</td><td>{v.category||'—'}</td><td>{v.note}</td></tr>)}</tbody></table>{!x.n.length&&<div className="empty">Tidak ada catatan pada periode ini.</div>}</div>
+   <h3>Pelanggaran & pembinaan</h3><div className="table-wrap"><table><thead><tr><th>Tanggal</th><th>Jenis</th><th>Kategori</th><th>Tingkat</th><th>Uraian</th><th>Tindak lanjut</th><th>Status</th></tr></thead><tbody>{x.d.map(v=><tr key={v.id}><td>{v.event_date}</td><td>{v.type}</td><td>{v.category||'—'}</td><td>{v.severity||'—'}</td><td>{v.description||'—'}</td><td>{v.action_taken||'—'}</td><td>{v.status||'—'}</td></tr>)}</tbody></table>{!x.d.length&&<div className="empty">Tidak ada catatan pelanggaran/pembinaan.</div>}</div>
+   <h3>Prestasi</h3><div className="table-wrap"><table><thead><tr><th>Tanggal</th><th>Prestasi</th><th>Kategori</th><th>Tingkat</th><th>Penyelenggara</th><th>Dokumentasi</th></tr></thead><tbody>{x.p.map(v=><tr key={v.id}><td>{v.event_date||'—'}</td><td>{v.achievement}</td><td>{v.category||'—'}</td><td>{v.level||'—'}</td><td>{v.organizer||'—'}</td><td>{signed[v.photo_path]?<a href={signed[v.photo_path]} target="_blank" rel="noreferrer">Foto</a>:'—'} {signed[v.certificate_path]?<a href={signed[v.certificate_path]} target="_blank" rel="noreferrer">Sertifikat</a>:''}</td></tr>)}</tbody></table>{!x.p.length&&<div className="empty">Tidak ada prestasi pada periode ini.</div>}</div>
+   <h3>Nilai ({semester})</h3><p className="muted">Rata-rata nilai: <b>{x.avg}</b></p><div className="table-wrap"><table><thead><tr><th>Mata pelajaran</th><th>Semester</th><th>Nilai</th><th>Keterangan</th></tr></thead><tbody>{x.g.map(v=><tr key={v.id}><td>{v.subject}</td><td>{v.semester||'—'}</td><td>{v.score}</td><td>{v.notes||'—'}</td></tr>)}</tbody></table>{!x.g.length&&<div className="empty">Tidak ada nilai untuk semester ini.</div>}</div>
+  </section>})}
+ </div>
+}
 export default App;
