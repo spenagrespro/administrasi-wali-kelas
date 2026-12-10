@@ -101,3 +101,8 @@ Menu Rekap Nilai menyediakan pencatatan nilai manual, edit dan hapus, filter sis
 Untuk impor, unduh template `template-import-nilai.xlsx` dari menu Rekap Nilai. Kolom template: `NIS`, `Nama Siswa`, `Mata Pelajaran`, `Semester`, `Nilai`, `Keterangan`. Siswa dicocokkan berdasarkan NIS; jika NIS tidak diisi, sistem mencocokkan nama siswa secara persis dan harus unik. Semester harus `Ganjil` atau `Genap`, nilai berupa angka 0–100. Impor menambahkan data baru dan tidak menghapus atau menimpa nilai yang sudah ada.
 
 Fitur ini menggunakan tabel `grades` yang sudah tersedia pada skema aplikasi, sehingga tidak memerlukan migrasi SQL tambahan.
+
+
+## Jadwal Pelajaran dan Import Excel
+
+Menu Jadwal Pelajaran mendukung tambah, edit, hapus, pencarian, filter hari, ekspor Excel/PDF, template Excel, dan impor `.xlsx`/`.xls`. Kolom template: Hari, Jam Mulai, Jam Selesai, Mata Pelajaran, Guru Pengampu, Ruang. Kolom wajib: Hari (Senin–Sabtu), jam mulai, jam selesai, dan mata pelajaran. Waktu menggunakan format HH:MM. Sistem memeriksa jam selesai, benturan antarbaris impor, dan benturan dengan jadwal yang sudah tersimpan; jadwal yang bentrok dilewati saat impor. Tidak diperlukan perubahan skema Supabase karena memakai tabel `schedules` yang sudah ada.
