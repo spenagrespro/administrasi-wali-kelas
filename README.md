@@ -64,3 +64,12 @@ Kolom template: NIS, NISN, Nama Lengkap, Tempat Lahir, Tanggal Lahir, Jenis Kela
 - Baris dengan NIS atau NISN yang sudah terdaftar akan dilewati.
 - Import hanya menambahkan data baru; tidak menghapus atau memperbarui data yang sudah ada.
 - Fitur ini tidak memerlukan perubahan skema database Supabase.
+
+
+## Fitur Absensi (versi pengembangan)
+- Rekap absensi harian, bulanan, dan semester.
+- Input absensi harian seluruh siswa dalam satu layar.
+- Status Hadir, Sakit, Izin, dan Alpa serta keterangan opsional.
+- Jika siswa sudah memiliki catatan absensi pada tanggal yang sama, penyimpanan memperbarui catatan tersebut.
+- Ekspor rekap periode ke Excel dan PDF.
+- Periode semester mengikuti pengaturan tahun pelajaran: Ganjil Juli–Desember dan Genap Januari–Juni.
