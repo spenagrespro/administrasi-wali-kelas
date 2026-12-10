@@ -87,3 +87,9 @@ Draf dapat ditinjau dan diedit wali kelas sebelum disimpan sebagai catatan denga
 
 ## Pembaruan Pelanggaran & Pembinaan
 Jalankan `supabase/migration-discipline.sql` di Supabase SQL Editor satu kali. Fitur ini menambahkan kategori, tingkat, status tindak lanjut, dan tanggal tindak lanjut; data pelanggaran lama tetap dipertahankan.
+
+
+## Fitur Prestasi Siswa
+Menu Prestasi menyediakan pencatatan prestasi per siswa, tanggal, kategori akademik/nonakademik, tingkat sekolah hingga internasional, penyelenggara, keterangan, unggah foto dokumentasi, unggah sertifikat PDF/gambar, filter, rekap per siswa, serta ekspor Excel/PDF.
+
+Sebelum deploy, jalankan seluruh isi `supabase/migration-achievements.sql` di Supabase SQL Editor. Migrasi menambah kolom metadata dan membuat bucket Storage privat `achievement-documents` dengan kebijakan akses untuk pengguna terautentikasi. File tidak dibuat menjadi tautan publik; aplikasi membuat signed URL sementara saat menampilkan dokumen. Batas foto 5 MB dan sertifikat 10 MB.
