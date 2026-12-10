@@ -83,3 +83,7 @@ Menu Catatan Perkembangan menyediakan penyusunan draf per siswa berdasarkan data
 - Catatan perkembangan sebelumnya pada rentang tanggal.
 
 Draf dapat ditinjau dan diedit wali kelas sebelum disimpan sebagai catatan dengan kategori `Ringkasan Otomatis`. Sistem hanya merangkum data yang tersimpan; draf tidak membuat penilaian karakter atau kesimpulan yang tidak didukung data. Tidak diperlukan perubahan skema Supabase.
+
+
+## Pembaruan Pelanggaran & Pembinaan
+Jalankan `supabase/migration-discipline.sql` di Supabase SQL Editor satu kali. Fitur ini menambahkan kategori, tingkat, status tindak lanjut, dan tanggal tindak lanjut; data pelanggaran lama tetap dipertahankan.
