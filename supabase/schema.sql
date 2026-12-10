@@ -5,16 +5,7 @@ create table if not exists public.class_settings (
  level text default 'SMA', class_name text default 'X-A', teacher_name text,
  semester text default 'Ganjil', school_year text default '2026/2027', accent text default '#173b32',
  created_at timestamptz default now()
-
 );
-alter table public.class_settings add column if not exists npsn text;
-alter table public.class_settings add column if not exists school_address text;
-alter table public.class_settings add column if not exists school_phone text;
-alter table public.class_settings add column if not exists school_email text;
-alter table public.class_settings add column if not exists school_logo_url text;
-alter table public.class_settings add column if not exists teacher_nip text;
-alter table public.class_settings add column if not exists semester_start date;
-alter table public.class_settings add column if not exists semester_end date;
 create table if not exists public.students (
  id uuid primary key default gen_random_uuid(), nis text, nisn text, name text not null,
  birth_place text, birth_date date, gender text check(gender in ('Laki-laki','Perempuan')),
