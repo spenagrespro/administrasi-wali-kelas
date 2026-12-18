@@ -20,8 +20,249 @@ const modules={
  grades:{title:'Rekap Nilai',table:'grades',fields:[['student_id','ID siswa'],['subject','Mata pelajaran'],['semester','Semester'],['score','Nilai','number'],['notes','Keterangan','textarea']]},
  schedule:{title:'Jadwal Pelajaran',table:'schedules',fields:[['day','Hari','select',['Senin','Selasa','Rabu','Kamis','Jumat','Sabtu']],['start_time','Mulai','time'],['end_time','Selesai','time'],['subject','Mata pelajaran'],['teacher','Guru pengampu'],['room','Ruang']]},
 };
+
+function ParentPortal({profile,account,onSignOut,notify}){
+ const [student,setStudent]=useState(null);
+ const [classInfo,setClassInfo]=useState(null);
+ const [data,setData]=useState({
+  attendance:[],notes:[],discipline:[],achievements:[],grades:[],schedules:[]
+ });
+ const [signed,setSigned]=useState({});
+ const [busy,setBusy]=useState(true);
+ const [error,setError]=useState('');
+ const [newPassword,setNewPassword]=useState('');
+ const [confirmPassword,setConfirmPassword]=useState('');
+ const [passwordBusy,setPasswordBusy]=useState(false);
+
+ useEffect(()=>{
+  loadParentData();
+ },[account?.student_id]);
+
+ async function loadParentData(){
+  if(!account?.student_id)return;
+  setBusy(true);
+  setError('');
+
+  try{
+   const {data:child,error:childError}=await supabase
+    .from('students')
+    .select('*')
+    .eq('id',account.student_id)
+    .maybeSingle();
+
+   if(childError)throw childError;
+   if(!child)throw new Error('Data siswa tidak ditemukan.');
+
+   setStudent(child);
+
+   let cls=null;
+   if(child.class_id){
+    const result=await supabase.from('classes')
+     .select('*').eq('id',child.class_id).maybeSingle();
+    if(result.error)throw result.error;
+    cls=result.data;
+   }
+   setClassInfo(cls);
+
+   const specs=[
+    ['attendance','attendance','attendance_date'],
+    ['notes','student_notes','note_date'],
+    ['discipline','discipline','event_date'],
+    ['achievements','achievements','event_date'],
+    ['grades','grades','created_at']
+   ];
+
+   const results=await Promise.all(specs.map(async ([key,table,col])=>{
+    let q=supabase.from(table).select('*')
+     .eq('student_id',account.student_id);
+
+    if(key==='notes'||key==='discipline'){
+     q=q.eq('parent_visible',true);
+    }
+
+    if(key!=='grades')q=q.order(col,{ascending:false});
+
+    const {data,error}=await q;
+    if(error)throw error;
+    return [key,data||[]];
+   }));
+
+   let schedules=[];
+   if(cls?.id){
+    const result=await supabase.from('schedules')
+     .select('*').eq('class_id',cls.id);
+    if(result.error)throw result.error;
+    schedules=result.data||[];
+   }
+
+   const next={...Object.fromEntries(results),schedules};
+   setData(next);
+
+   const paths=[...new Set(next.achievements
+    .flatMap(r=>[r.photo_path,r.certificate_path])
+    .filter(Boolean))];
+
+   if(paths.length){
+    const result=await supabase.storage
+     .from('achievement-documents')
+     .createSignedUrls(paths,3600);
+
+    const map={};
+    (result.data||[]).forEach(x=>{
+     if(x.path&&x.signedUrl)map[x.path]=x.signedUrl;
+    });
+    setSigned(map);
+   }else{
+    setSigned({});
+   }
+  }catch(e){
+   setError(e.message||'Gagal memuat data anak.');
+  }finally{
+   setBusy(false);
+  }
+ }
+
+ async function changeParentPassword(e){
+  e.preventDefault();
+
+  if(newPassword.length<8){
+   notify('Password baru minimal 8 karakter.');
+   return;
+  }
+  if(newPassword!==confirmPassword){
+   notify('Konfirmasi password tidak sama.');
+   return;
+  }
+
+  setPasswordBusy(true);
+  try{
+   const {data:result,error}=await supabase.functions.invoke(
+    'parent-change-password',
+    {body:{new_password:newPassword}}
+   );
+
+   if(error)throw error;
+   if(result?.error)throw new Error(result.error);
+
+   notify('Password berhasil diubah.');
+   window.location.reload();
+  }catch(e){
+   notify('Gagal mengubah password: '+e.message);
+  }finally{
+   setPasswordBusy(false);
+  }
+ }
+
+ if(busy)return <div className="setup"><div className="setup-card">
+  <h2>Memuat data anak...</h2><p>Mohon tunggu sebentar.</p>
+ </div></div>;
+
+ return <div className="app-shell" style={{display:'block',padding:20}}>
+  <header className="topbar">
+   <div>
+    <h2>Portal Orang Tua</h2>
+    <p>Informasi perkembangan putra/putri Anda.</p>
+   </div>
+   <button className="secondary" onClick={onSignOut}>Keluar</button>
+  </header>
+
+  {account.must_change_password&&
+   <section className="panel">
+    <h3>Ganti Password Awal</h3>
+    <p>Silakan ganti password yang diberikan sekolah sebelum melanjutkan.</p>
+    <form onSubmit={changeParentPassword}>
+     <label>Password baru
+      <input type="password" minLength="8" required
+       value={newPassword}
+       onChange={e=>setNewPassword(e.target.value)}/>
+     </label>
+     <label>Ulangi password baru
+      <input type="password" minLength="8" required
+       value={confirmPassword}
+       onChange={e=>setConfirmPassword(e.target.value)}/>
+     </label>
+     <button className="primary" disabled={passwordBusy}>
+      {passwordBusy?'Menyimpan...':'Simpan Password'}
+     </button>
+    </form>
+   </section>
+  }
+
+  {error&&<div className="notice">{error}</div>}
+
+  {student&&<>
+   <section className="panel">
+    <h3>Identitas Siswa</h3>
+    <h2>{student.name}</h2>
+    <p>NISN: {student.nisn||'—'}</p>
+    <p>NIS: {student.nis||'—'}</p>
+    <p>Kelas: {classInfo?.class_name||'—'}</p>
+    <p>Tahun Pelajaran: {classInfo?.school_year||'—'}</p>
+   </section>
+
+   <section className="panel">
+    <h3>Absensi</h3>
+    <p>Total catatan absensi: {data.attendance.length}</p>
+    {data.attendance.map(r=><p key={r.id}>
+     {r.attendance_date} — {r.status}
+     {r.note?' · '+r.note:''}
+    </p>)}
+   </section>
+
+   <section className="panel">
+    <h3>Rekap Nilai</h3>
+    {data.grades.map(r=><p key={r.id}>
+     {r.subject} — {r.score}
+     {r.semester?' · '+r.semester:''}
+    </p>)}
+   </section>
+
+   <section className="panel">
+    <h3>Catatan Perkembangan</h3>
+    {data.notes.map(r=><p key={r.id}>
+     {r.note_date} — {r.category}: {r.note}
+    </p>)}
+    {!data.notes.length&&<p>Belum ada catatan yang dibagikan.</p>}
+   </section>
+
+   <section className="panel">
+    <h3>Pelanggaran dan Pembinaan</h3>
+    {data.discipline.map(r=><p key={r.id}>
+     {r.event_date} — {r.type}: {r.description}
+     {r.action_taken?' · Tindak lanjut: '+r.action_taken:''}
+    </p>)}
+    {!data.discipline.length&&<p>Belum ada catatan yang dibagikan.</p>}
+   </section>
+
+   <section className="panel">
+    <h3>Prestasi</h3>
+    {data.achievements.map(r=><div key={r.id} style={{marginBottom:16}}>
+     <b>{r.achievement}</b>
+     <p>{r.event_date} · {r.level} · {r.category}</p>
+     {r.photo_path&&signed[r.photo_path]&&
+      <p><a href={signed[r.photo_path]} target="_blank" rel="noreferrer">Lihat foto prestasi</a></p>}
+     {r.certificate_path&&signed[r.certificate_path]&&
+      <p><a href={signed[r.certificate_path]} target="_blank" rel="noreferrer">Lihat sertifikat</a></p>}
+    </div>)}
+    {!data.achievements.length&&<p>Belum ada prestasi.</p>}
+   </section>
+
+   <section className="panel">
+    <h3>Jadwal Pelajaran</h3>
+    {data.schedules.map(r=><p key={r.id}>
+     {r.day} · {r.start_time}–{r.end_time} · {r.subject}
+     {r.teacher?' · '+r.teacher:''}
+    </p>)}
+   </section>
+  </>}
+ </div>;
+}
+
 function App(){
  const [session,setSession]=useState(null),[email,setEmail]=useState(''),[password,setPassword]=useState('');
+ const [loginMode,setLoginMode]=useState('staff');
+const [nisn,setNisn]=useState('');
+const [parentAccount,setParentAccount]=useState(null);
  const [profile,setProfile]=useState(null),[assignedClass,setAssignedClass]=useState(null),[profileLoading,setProfileLoading]=useState(false);
  const [page,setPage]=useState('dashboard'),[rows,setRows]=useState([]),[students,setStudents]=useState([]),[loading,setLoading]=useState(false);
 const [passwordModal,setPasswordModal]=useState(false);
@@ -88,7 +329,76 @@ async function changePassword(){
  const [importOpen,setImportOpen]=useState(false),[importRows,setImportRows]=useState([]),[importIssues,setImportIssues]=useState([]),[importBusy,setImportBusy]=useState(false),[importFileName,setImportFileName]=useState('');
  useEffect(()=>{if(!configured)return;supabase.auth.getSession().then(({data})=>setSession(data.session));const {data:{subscription}}=supabase.auth.onAuthStateChange((_e,s)=>setSession(s));return()=>subscription.unsubscribe()},[]);
  useEffect(()=>{if(session)loadProfile();else{setProfile(null);setAssignedClass(null)}},[session]);
- async function loadProfile(){setProfileLoading(true);const {data,error}=await supabase.from('profiles').select('*').eq('user_id',session.user.id).maybeSingle();if(error||!data){setProfile({role:'unconfigured',error:error?.message||'Profil akun belum terdaftar. Hubungi Admin Sekolah.'});setProfileLoading(false);return}setProfile(data);let cls=null;if(data.role==='wali_kelas'){const result=await supabase.from('classes').select('*').eq('teacher_user_id',session.user.id).maybeSingle();cls=result.data||null;setAssignedClass(cls)}else setAssignedClass(null);setProfileLoading(false);if(data.is_active){await loadStudents();await loadSettings(cls)}}
+
+async function loadProfile(){
+  setProfileLoading(true);
+
+  const {data,error}=await supabase
+    .from('profiles')
+    .select('*')
+    .eq('user_id',session.user.id)
+    .maybeSingle();
+
+  if(error||!data){
+    setProfile({
+      role:'unconfigured',
+      error:error?.message||'Profil akun belum terdaftar. Hubungi Admin Sekolah.'
+    });
+    setParentAccount(null);
+    setProfileLoading(false);
+    return;
+  }
+
+  setProfile(data);
+
+  // Khusus akun Orang Tua
+  if(data.role==='orang_tua'){
+    setAssignedClass(null);
+
+    const {data:account,error:accountError}=await supabase
+      .from('student_parent_accounts')
+      .select('student_id,username_nisn,must_change_password,is_active')
+      .eq('user_id',session.user.id)
+      .maybeSingle();
+
+    if(accountError||!account||!account.is_active){
+      setParentAccount(null);
+      setProfile({
+        ...data,
+        error:accountError?.message||'Data akun Orang Tua tidak ditemukan atau tidak aktif.'
+      });
+    }else{
+      setParentAccount(account);
+    }
+
+    setProfileLoading(false);
+    return;
+  }
+
+  setParentAccount(null);
+
+  let cls=null;
+
+  if(data.role==='wali_kelas'){
+    const result=await supabase
+      .from('classes')
+      .select('*')
+      .eq('teacher_user_id',session.user.id)
+      .maybeSingle();
+
+    cls=result.data||null;
+    setAssignedClass(cls);
+  }else{
+    setAssignedClass(null);
+  }
+
+  setProfileLoading(false);
+
+  if(data.is_active){
+    await loadStudents();
+    await loadSettings(cls);
+  }
+}
  useEffect(()=>{if(session && modules[page])loadModule()},[page,session]);
 
 async function loadSettings(classOverride=assignedClass){
@@ -113,7 +423,37 @@ async function loadSettings(classOverride=assignedClass){
  async function loadStudents(){const {data,error}=await supabase.from('students').select('*').order('name');if(!error)setStudents(data||[]);}
  async function loadModule(){setLoading(true);const table=modules[page]?.table;if(table){const {data,error}=await supabase.from(table).select('*').order('created_at',{ascending:false});if(error)notify(error.message);else setRows(data||[]);}setLoading(false);}
  function notify(s){setMessage(s);setTimeout(()=>setMessage(''),3500)}
- async function signIn(e){e.preventDefault();const {error}=await supabase.auth.signInWithPassword({email,password});if(error)notify(error.message)}
+ 
+async function signIn(e){
+  e.preventDefault();
+
+  if(loginMode==='parent'){
+    try{
+      const {data,error}=await supabase.functions.invoke('parent-login',{
+        body:{nisn:nisn.trim(),password}
+      });
+
+      if(error)throw error;
+      if(!data?.access_token||!data?.refresh_token){
+        throw new Error(data?.error||'Login orang tua gagal.');
+      }
+
+      const {error:sessionError}=await supabase.auth.setSession({
+        access_token:data.access_token,
+        refresh_token:data.refresh_token
+      });
+
+      if(sessionError)throw sessionError;
+    }catch(error){
+      notify(error.message||'Login orang tua gagal.');
+    }
+    return;
+  }
+
+  const {error}=await supabase.auth.signInWithPassword({email,password});
+  if(error)notify(error.message);
+}
+
  async function signUp(){notify('Pembuatan akun hanya dapat dilakukan oleh Admin Sekolah. Silakan hubungi administrator.')}
 
  function downloadStudentTemplate(){
@@ -171,10 +511,31 @@ async function loadSettings(classOverride=assignedClass){
  async function backup(){const tables=['class_settings','students','attendance','student_notes','discipline','achievements','grades','schedules'];const backup={created_at:new Date().toISOString(),version:1};for(const t of tables){const {data,error}=await supabase.from(t).select('*');if(error){notify(`Backup gagal pada ${t}: ${error.message}`);return}backup[t]=data}const blob=new Blob([JSON.stringify(backup,null,2)],{type:'application/json'});const a=document.createElement('a');a.href=URL.createObjectURL(blob);a.download=`backup-wali-kelas-${Date.now()}.json`;a.click();URL.revokeObjectURL(a.href)}
  async function restore(file){try{const b=JSON.parse(await file.text());for(const t of ['class_settings','students','attendance','student_notes','discipline','achievements','grades','schedules']){if(!Array.isArray(b[t]))continue;const {error}=await supabase.from(t).upsert(b[t]);if(error)throw Error(`${t}: ${error.message}`)}await loadStudents();await loadModule();notify('Pemulihan selesai. Periksa kembali data yang dipulihkan.')}catch(e){notify(`Pemulihan gagal: ${e.message}`)}}
  if(!configured)return <div className="setup"><div className="setup-card"><div className="brand-mark"><School/></div><h1>Administrasi Wali Kelas</h1><p>Hubungkan aplikasi ke proyek Supabase Anda untuk mulai menyimpan data secara permanen.</p><ol><li>Buat proyek di <a href="https://supabase.com/dashboard" target="_blank">Supabase Dashboard</a>.</li><li>Salin Project URL dan publishable/anon key.</li><li>Salin <code>.env.example</code> menjadi <code>.env</code>, lalu isi kedua nilainya.</li><li>Jalankan SQL dari folder <code>supabase/schema.sql</code>.</li><li>Jalankan <code>npm install</code> lalu <code>npm run dev</code>.</li></ol><p className="warning">Belum terhubung: data belum dapat disimpan. Jangan masukkan data siswa sebelum konfigurasi selesai.</p></div></div>;
- if(!session)return <div className="login-wrap"><form className="login-card" onSubmit={signIn}><div className="brand-mark"><School/></div><h1>Administrasi Wali Kelas</h1><p>Masuk untuk mengelola administrasi kelas.</p><label>Email<input type="email" required value={email} onChange={e=>setEmail(e.target.value)}/></label><label>Kata sandi<input type="password" minLength="6" required value={password} onChange={e=>setPassword(e.target.value)}/></label><button className="primary full">Masuk</button>{message&&<p className="notice">{message}</p>}</form></div>;
+
+if(!session)return <div className="login-wrap"><form className="login-card" onSubmit={signIn}>
+  <div className="brand-mark"><School/></div>
+  <h1>Administrasi Wali Kelas</h1>
+  <p>Masuk untuk mengakses administrasi sekolah.</p>
+
+  <div className="toolbar-actions">
+    <button type="button" className={loginMode==='staff'?'primary':'secondary'} onClick={()=>{setLoginMode('staff');setPassword('')}}>Admin / Wali Kelas</button>
+    <button type="button" className={loginMode==='parent'?'primary':'secondary'} onClick={()=>{setLoginMode('parent');setPassword('')}}>Orang Tua</button>
+  </div>
+
+  {loginMode==='staff'?<>
+    <label>Email<input type="email" required value={email} onChange={e=>setEmail(e.target.value)}/></label>
+  </>:<>
+    <label>NISN Siswa<input type="text" inputMode="numeric" pattern="[0-9]{10}" maxLength="10" required value={nisn} onChange={e=>setNisn(e.target.value)} placeholder="Masukkan 10 digit NISN"/></label>
+  </>}
+
+  <label>Kata sandi<input type="password" minLength={loginMode==='parent'?8:6} required value={password} onChange={e=>setPassword(e.target.value)}/></label>
+  <button type="submit" className="primary full">Masuk</button>
+  {message&&<p className="notice">{message}</p>}
+</form></div>;
  if(profileLoading||!profile)return <div className="setup"><div className="setup-card"><h2>Memeriksa akun...</h2><p>Mohon tunggu sebentar.</p></div></div>;
  if(profile.role==='unconfigured'||!profile.is_active)return <div className="setup"><div className="setup-card"><h2>Akun belum memiliki akses</h2><p>{profile.error||'Akun dinonaktifkan. Hubungi Admin Sekolah.'}</p><button className="secondary" onClick={()=>supabase.auth.signOut()}>Keluar</button></div></div>;
  if(profile.role==='admin')return <AdminConsole profile={profile} onSignOut={()=>supabase.auth.signOut()} notify={notify}/>;
+if(profile.role==='orang_tua')return <ParentPortal profile={profile} account={parentAccount} onSignOut={()=>supabase.auth.signOut()} notify={notify}/>; 
  if(!assignedClass)return <div className="setup"><div className="setup-card"><h2>Kelas belum ditugaskan</h2><p>Akun wali kelas Anda belum dihubungkan dengan kelas. Hubungi Admin Sekolah.</p><button className="secondary" onClick={()=>supabase.auth.signOut()}>Keluar</button></div></div>;
  const current=modules[page],filtered=rows.filter(r=>(page!=='students'||r.is_active!==false)&&JSON.stringify(r).toLowerCase().includes(query.toLowerCase()));
  const activeStudents=students.filter(s=>s.is_active!==false);const stats={total:activeStudents.length,male:activeStudents.filter(s=>s.gender==='Laki-laki').length,female:activeStudents.filter(s=>s.gender==='Perempuan').length};
