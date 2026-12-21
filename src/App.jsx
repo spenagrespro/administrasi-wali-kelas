@@ -2270,9 +2270,16 @@ async function saveStudent(e) {
             }
           });
 
-        if (accountError) {
-          notify('Siswa berhasil disimpan, tetapi pembuatan akun orang tua gagal: ' + accountError.message);
-        } else if (!data?.success) {
+       if (accountError) {
+  let detail = accountError.message;
+
+  try {
+    const response = await accountError.context.json();
+    detail = response?.error || response?.message || detail;
+  } catch (e) {}
+
+  notify('Siswa berhasil disimpan, tetapi akun orang tua gagal dibuat: ' + detail);
+} else if (!data?.success) {
           notify('Siswa berhasil disimpan, tetapi akun orang tua belum dibuat: ' + (data?.error || 'Terjadi kesalahan.'));
         } else {
           notify('Siswa dan akun orang tua berhasil dibuat. Username dan password awal menggunakan NISN.');
