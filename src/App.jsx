@@ -1443,7 +1443,7 @@ async function createParentAccount(e){
 
   try{
     const {data,error}=await supabase.functions.invoke(
-      'admin-create-parent',
+      'hyper-endpoint',
       {
         body:{
           nisn:student.nisn,
@@ -1980,86 +1980,135 @@ async function readAdminStudentExcel(file){
   notify(`File Excel tidak dapat dibaca: ${e.message}`);
  }
 } 
-async function saveAdminStudentImport(){
- if(!adminImportRows.length||adminImportIssues.length)return;
 
- if(!classFilter||classFilter==='all'){
-  notify('Pilih satu kelas terlebih dahulu pada Filter kelas.');
-  return;
- }
+async function saveAdminStudentImport() {
+  if (!adminImportRows.length || adminImportIssues.length) return;
 
- setAdminImportBusy(true);
+  if (!classFilter || classFilter === 'all') {
+    notify('Pilih satu kelas terlebih dahulu pada Filter kelas.');
+    return;
+  }
 
- try{
-  const {data:existing,error}=await supabase
-   .from('students')
-   .select('nis,nisn');
+  setAdminImportBusy(true);
 
-  if(error)throw error;
+  try {
+    const { data: existing, error } = await supabase
+      .from('students')
+      .select('nis,nisn');
 
-  const nisSet=new Set((existing||[])
-   .map(s=>String(s.nis||'').trim()).filter(Boolean));
+    if (error) throw error;
 
-  const nisnSet=new Set((existing||[])
-   .map(s=>String(s.nisn||'').trim()).filter(Boolean));
+    const nisSet = new Set((existing || [])
+      .map(s => String(s.nis || '').trim())
+      .filter(Boolean));
 
-  const ready=[];
-  const duplicates=[];
+    const nisnSet = new Set((existing || [])
+      .map(s => String(s.nisn || '').trim())
+      .filter(Boolean));
 
-  adminImportRows.forEach(r=>{
-   if((r.nis&&nisSet.has(r.nis))||(r.nisn&&nisnSet.has(r.nisn))){
-    duplicates.push(r);
-   }else{
-    ready.push({
-     nis:r.nis||null,
-     nisn:r.nisn||null,
-     name:r.name,
-     birth_place:r.birth_place||null,
-     birth_date:r.birth_date,
-     gender:r.gender||null,
-     address:r.address||null,
-     parent_name:r.parent_name||null,
-     parent_phone:r.parent_phone||null,
-     class_id:classFilter
+    const ready = [];
+    const duplicates = [];
+
+    adminImportRows.forEach(r => {
+      if (
+        (r.nis && nisSet.has(r.nis)) ||
+        (r.nisn && nisnSet.has(r.nisn))
+      ) {
+        duplicates.push(r);
+      } else {
+        ready.push({
+          nis: r.nis || null,
+          nisn: r.nisn || null,
+          name: r.name,
+          birth_place: r.birth_place || null,
+          birth_date: r.birth_date,
+          gender: r.gender || null,
+          address: r.address || null,
+          parent_name: r.parent_name || null,
+          parent_phone: r.parent_phone || null,
+          class_id: classFilter
+        });
+
+        if (r.nis) nisSet.add(r.nis);
+        if (r.nisn) nisnSet.add(r.nisn);
+      }
     });
 
-    if(r.nis)nisSet.add(r.nis);
-    if(r.nisn)nisnSet.add(r.nisn);
-   }
-  });
+    if (!ready.length) {
+      notify(`Tidak ada data baru. ${duplicates.length} siswa duplikat dilewati.`);
+      return;
+    }
 
-  if(!ready.length){
-   notify(`Tidak ada data baru. ${duplicates.length} siswa duplikat dilewati.`);
-   return;
+    if (!confirm(
+      `Akan mengimpor ${ready.length} siswa ke kelas ${classes.find(c => c.id === classFilter)?.class_name || ''}. ${duplicates.length} data duplikat akan dilewati. Data lama tidak diubah. Lanjutkan?`
+    )) return;
+
+    // Menyimpan seluruh data siswa terlebih dahulu.
+    for (let i = 0; i < ready.length; i += 100) {
+      const { error: insertError } = await supabase
+        .from('students')
+        .insert(ready.slice(i, i + 100));
+
+      if (insertError) throw insertError;
+    }
+
+    // Membuat akun orang tua untuk setiap siswa yang berhasil diimpor.
+    let accountSuccess = 0;
+    const accountFailures = [];
+
+    for (const student of ready) {
+      const nisn = String(student.nisn || '').trim();
+
+      if (!/^[0-9]{10}$/.test(nisn)) {
+        accountFailures.push(
+          `${student.name}: NISN harus terdiri dari 10 angka`
+        );
+        continue;
+      }
+
+      const { data, error: accountError } =
+        await supabase.functions.invoke('hyper-endpoint', {
+          body: { nisn }
+        });
+
+      if (accountError) {
+        accountFailures.push(
+          `${student.name}: ${accountError.message}`
+        );
+      } else if (!data?.success) {
+        accountFailures.push(
+          `${student.name}: ${data?.error || 'Gagal membuat akun'}`
+        );
+      } else {
+        accountSuccess++;
+      }
+    }
+
+    await load();
+
+    setAdminImportOpen(false);
+    setAdminImportRows([]);
+    setAdminImportIssues([]);
+    setAdminImportFile('');
+
+    if (accountFailures.length === 0) {
+      notify(
+        `${ready.length} siswa berhasil diimpor dan ${accountSuccess} akun orang tua berhasil dibuat. ${duplicates.length} duplikat dilewati. Username dan password awal menggunakan NISN.`
+      );
+    } else {
+      notify(
+        `${ready.length} siswa berhasil diimpor. ${accountSuccess} akun orang tua berhasil dibuat, ${accountFailures.length} gagal dibuat. ${duplicates.length} duplikat dilewati. Periksa NISN dan akun yang gagal.`
+      );
+
+      console.error('Kegagalan pembuatan akun orang tua:', accountFailures);
+    }
+
+  } catch (e) {
+    notify(`Import siswa gagal: ${e.message}. Data lama tidak dihapus.`);
+  } finally {
+    setAdminImportBusy(false);
   }
-
-  if(!confirm(
-   `Akan mengimpor ${ready.length} siswa ke kelas ${classes.find(c=>c.id===classFilter)?.class_name||''}. ${duplicates.length} data duplikat akan dilewati. Data lama tidak diubah. Lanjutkan?`
-  ))return;
-
-  for(let i=0;i<ready.length;i+=100){
-   const {error:insertError}=await supabase
-    .from('students')
-    .insert(ready.slice(i,i+100));
-
-   if(insertError)throw insertError;
-  }
-
-  await load();
-
-  setAdminImportOpen(false);
-  setAdminImportRows([]);
-  setAdminImportIssues([]);
-  setAdminImportFile('');
-
-  notify(`${ready.length} siswa berhasil diimpor. ${duplicates.length} duplikat dilewati. Data lama tetap aman.`);
-
- }catch(e){
-  notify(`Import siswa gagal: ${e.message}. Data lama tidak dihapus.`);
- }finally{
-  setAdminImportBusy(false);
- }
-} 
+}
 
 function openClass(row){
   setClassForm({
@@ -2173,7 +2222,73 @@ async function saveTeacher(e){
   }
 } 
  function openStudent(row){setStudentForm(row?{...row}: {id:'',class_id:classFilter==='all'?(classes[0]?.id||''):classFilter,nis:'',nisn:'',name:'',birth_place:'',birth_date:'',gender:'Laki-laki',address:'',parent_name:'',parent_phone:''});setStudentModal(true)}
- async function saveStudent(e){e.preventDefault();if(!studentForm.class_id){notify('Pilih kelas siswa.');return}setBusy(true);const payload={...studentForm};delete payload.id;const result=studentForm.id?await supabase.from('students').update(payload).eq('id',studentForm.id):await supabase.from('students').insert(payload);setBusy(false);if(result.error){notify(result.error.message);return}notify('Data siswa tersimpan.');setStudentModal(false);load()}
+
+async function saveStudent(e) {
+  e.preventDefault();
+
+  if (!studentForm.class_id) {
+    notify('Pilih kelas siswa.');
+    return;
+  }
+
+  setBusy(true);
+
+  try {
+    const payload = { ...studentForm };
+    delete payload.id;
+
+    // Jika mengedit siswa, cukup memperbarui data.
+    if (studentForm.id) {
+      const { error } = await supabase
+        .from('students')
+        .update(payload)
+        .eq('id', studentForm.id);
+
+      if (error) throw error;
+
+      notify('Data siswa berhasil diperbarui.');
+    } else {
+      // Menyimpan siswa baru terlebih dahulu.
+      const { data: student, error } = await supabase
+        .from('students')
+        .insert(payload)
+        .select('id,nisn,name,is_active')
+        .single();
+
+      if (error) throw error;
+
+      setStudentModal(false);
+
+      // Membuat akun orang tua otomatis menggunakan NISN.
+      if (!student.nisn || !/^[0-9]{10}$/.test(String(student.nisn))) {
+        notify('Siswa berhasil disimpan, tetapi akun orang tua belum dibuat karena NISN harus terdiri dari 10 angka.');
+      } else {
+        const { data, error: accountError } =
+          await supabase.functions.invoke('hyper-endpoint', {
+            body: {
+              nisn: String(student.nisn)
+            }
+          });
+
+        if (accountError) {
+          notify('Siswa berhasil disimpan, tetapi pembuatan akun orang tua gagal: ' + accountError.message);
+        } else if (!data?.success) {
+          notify('Siswa berhasil disimpan, tetapi akun orang tua belum dibuat: ' + (data?.error || 'Terjadi kesalahan.'));
+        } else {
+          notify('Siswa dan akun orang tua berhasil dibuat. Username dan password awal menggunakan NISN.');
+        }
+      }
+    }
+
+    setStudentModal(false);
+    await load();
+
+  } catch (error) {
+    notify('Gagal menyimpan data siswa: ' + error.message);
+  } finally {
+    setBusy(false);
+  }
+}
  async function setStudentActive(row,active){if(!confirm(`${active?'Aktifkan kembali':'Nonaktifkan'} siswa ${row.name}? Riwayat administrasinya tetap tersimpan.`))return;const {error}=await supabase.from('students').update({is_active:active}).eq('id',row.id);if(error)notify(`Gagal memperbarui status siswa: ${error.message}`);else{notify(`Siswa berhasil ${active?'diaktifkan kembali':'dinonaktifkan'}. Riwayat tetap tersimpan.`);load()}}
  const shownStudents=students.filter(s=>(classFilter==='all'||s.class_id===classFilter)&&JSON.stringify(s).toLowerCase().includes(search.toLowerCase()));
  const labels={attendance:'Absensi',student_notes:'Catatan Perkembangan',discipline:'Pelanggaran & Pembinaan',achievements:'Prestasi',grades:'Rekap Nilai',schedules:'Jadwal Pelajaran'};
