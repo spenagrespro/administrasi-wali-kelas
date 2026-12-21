@@ -1343,6 +1343,10 @@ const [signed,setSigned]=useState({});
  const [teacherModal,setTeacherModal]=useState(false);
  const [classModal,setClassModal]=useState(false);
   const [subjectRecords,setSubjectRecords]=useState([]);
+  const [parentAccounts,setParentAccounts]=useState([]);
+const [parentModal,setParentModal]=useState(false);
+const [parentForm,setParentForm]=useState({student_id:'',password:''});
+const [parentBusy,setParentBusy]=useState(false);
   const [resetModal,setResetModal]=useState(false);
 const [resetTarget,setResetTarget]=useState(null);
 const [resetPassword,setResetPassword]=useState('');
@@ -1404,7 +1408,62 @@ async function load(){
   if(s.error)notify('Gagal memuat Mata Pelajaran: '+s.error.message);
   else setSubjectRecords(s.data||[]);
 
+const {data:parents,error:parentError}=await supabase
+  .from('student_parent_accounts')
+  .select('*')
+  .order('created_at',{ascending:false});
+
+if(parentError)notify('Gagal memuat akun Orang Tua: '+parentError.message);
+else setParentAccounts(parents||[]);
+
   setBusy(false);
+}
+
+async function createParentAccount(e){
+  e.preventDefault();
+
+  const student=students.find(s=>s.id===parentForm.student_id);
+
+  if(!student){
+    notify('Pilih siswa terlebih dahulu.');
+    return;
+  }
+
+  if(!/^\d{10}$/.test(student.nisn||'')){
+    notify('NISN siswa harus terdiri dari 10 digit.');
+    return;
+  }
+
+  if(parentForm.password.length<8){
+    notify('Password minimal 8 karakter.');
+    return;
+  }
+
+  setParentBusy(true);
+
+  try{
+    const {data,error}=await supabase.functions.invoke(
+      'admin-create-parent',
+      {
+        body:{
+          nisn:student.nisn,
+          password:parentForm.password
+        }
+      }
+    );
+
+    if(error)throw error;
+    if(!data?.success)throw new Error(data?.error||'Gagal membuat akun.');
+
+    notify('Akun Orang Tua berhasil dibuat.');
+    setParentModal(false);
+    setParentForm({student_id:'',password:''});
+    await load();
+  }catch(error){
+    notify('Gagal membuat akun Orang Tua: '+error.message);
+  }finally{
+    setParentBusy(false);
+  }
 }
 
  async function loadOps(){
@@ -2121,6 +2180,7 @@ async function saveTeacher(e){
  
 const tabs=[
  ['students','Data Siswa'],
+ ['parents','Akun Orang Tua'],
  ['teachers','Data Guru'],
  ['classes','Data Kelas'],
  ['subjects','Master Mata Pelajaran'],
@@ -2128,8 +2188,8 @@ const tabs=[
  ['homeroom','Pengaturan Wali Kelas']
 ];
 
- return <div className="app-shell"><aside className="sidebar"><div className="side-brand"><div className="brand-mark small"><School/></div><div><b>Administrasi Sekolah</b><small>Panel Admin</small></div></div><div className="class-chip">ADMIN SEKOLAH</div><nav>{tabs.map(([id,label])=><button key={id} className={tab===id||ops.some(x=>x[0]===tab)&&id==='monitor'?'nav-item active':'nav-item'} onClick={()=>setTab(id)}><ShieldCheck size={18}/><span>{label}</span></button>)}</nav><button className="nav-item logout" onClick={onSignOut}><LogOut size={18}/>Keluar</button></aside><main className="main"><header className="topbar"><div><span className="eyebrow">PANEL ADMINISTRATOR</span><h2>{tab==='students'?'Data Siswa Seluruh Kelas':tab==='teachers'?'Data Guru':tab==='classes'?'Data Kelas':tab==='subjects'?'Master Mata Pelajaran':tab==='homeroom'?'Pengaturan Wali Kelas':'Pemantauan Administrasi'}</h2></div><span className="user-pill">{profile.email}</span></header><section className="welcome"><div><span className="eyebrow light">ADMIN SEKOLAH</span><h1>Selamat datang, Admin</h1><p>Kelola data siswa, kelas, akun Wali Kelas, dan pantau administrasi seluruh kelas.</p></div><div className="welcome-icon"><ShieldCheck size={42}/></div></section>
- <section className="panel"><div className="panel-title"><h3>{tab==='students'?'Data Siswa':tab==='teachers'?'Data Guru':tab==='classes'?'Data Kelas':tab==='subjects'?'Master Mata Pelajaran':tab==='homeroom'?'Pengaturan Wali Kelas':'Data Administrasi (Baca Saja)'}</h3><button className="secondary" onClick={()=>{load();if(ops.some(x=>x[0]===tab))loadOps()}}><RefreshCw size={15}/> Muat ulang</button></div>
+ return <div className="app-shell"><aside className="sidebar"><div className="side-brand"><div className="brand-mark small"><School/></div><div><b>Administrasi Sekolah</b><small>Panel Admin</small></div></div><div className="class-chip">ADMIN SEKOLAH</div><nav>{tabs.map(([id,label])=><button key={id} className={tab===id||ops.some(x=>x[0]===tab)&&id==='monitor'?'nav-item active':'nav-item'} onClick={()=>setTab(id)}><ShieldCheck size={18}/><span>{label}</span></button>)}</nav><button className="nav-item logout" onClick={onSignOut}><LogOut size={18}/>Keluar</button></aside><main className="main"><header className="topbar"><div><span className="eyebrow">PANEL ADMINISTRATOR</span><h2>{tab==='students'?'Data Siswa Seluruh Kelas':tab==='parents'?'Akun Orang Tua':tab==='teachers'?'Data Guru':tab==='classes'?'Data Kelas':tab==='subjects'?'Master Mata Pelajaran':tab==='homeroom'?'Pengaturan Wali Kelas':'Pemantauan Administrasi'}</h2></div><span className="user-pill">{profile.email}</span></header><section className="welcome"><div><span className="eyebrow light">ADMIN SEKOLAH</span><h1>Selamat datang, Admin</h1><p>Kelola data siswa, kelas, akun Wali Kelas, dan pantau administrasi seluruh kelas.</p></div><div className="welcome-icon"><ShieldCheck size={42}/></div></section>
+ <section className="panel"><div className="panel-title"><h3>{tab==='students'?'Data Siswa':tab==='parents'?'Akun Orang Tua':tab==='teachers'?'Data Guru':tab==='classes'?'Data Kelas':tab==='subjects'?'Master Mata Pelajaran':tab==='homeroom'?'Pengaturan Wali Kelas':'Data Administrasi (Baca Saja)'}</h3><button className="secondary" onClick={()=>{load();if(ops.some(x=>x[0]===tab))loadOps()}}><RefreshCw size={15}/> Muat ulang</button></div>
  <div className="form-grid"><label>Filter kelas<select value={classFilter} onChange={e=>setClassFilter(e.target.value)}><option value="all">Semua kelas</option>{classes.map(c=><option key={c.id} value={c.id}>{c.class_name} · {c.school_year}</option>)}</select></label>{tab!=='classes'&&<label>Pencarian<input value={search} onChange={e=>setSearch(e.target.value)} placeholder="Cari nama, NIS, atau data..."/></label>}</div>
  {tab==='students'&&<>
 <div className="toolbar-actions">
@@ -2152,6 +2212,44 @@ const tabs=[
   <Upload size={16}/> Import Excel Siswa
  </button>
 </div><div className="stat-grid"><div className="stat-card"><span>Total siswa sesuai filter</span><strong>{shownStudents.length}</strong></div><div className="stat-card"><span>Total kelas</span><strong>{classes.length}</strong></div></div><div className="table-wrap"><table><thead><tr><th>NIS</th><th>NISN</th><th>Nama</th><th>Kelas</th><th>Jenis Kelamin</th><th>Status</th><th>Aksi</th></tr></thead><tbody>{shownStudents.map(s=><tr key={s.id}><td>{s.nis||'—'}</td><td>{s.nisn||'—'}</td><td>{s.name}</td><td>{classes.find(c=>c.id===s.class_id)?.class_name||'—'}</td><td>{s.gender||'—'}</td><td>{s.is_active===false?'Nonaktif':'Aktif'}</td><td><div className="row-actions"><button className="icon-btn" title="Edit" onClick={()=>openStudent(s)}><Pencil size={16}/></button><button className="secondary" onClick={()=>setStudentActive(s,s.is_active===false)}>{s.is_active===false?'Aktifkan':'Nonaktifkan'}</button></div></td></tr>)}</tbody></table>{!shownStudents.length&&<div className="empty">Belum ada siswa pada filter ini.</div>}</div></>}
+{tab==='parents'&&<>
+  <div className="toolbar">
+    <p>Kelola akun login Orang Tua berdasarkan NISN siswa.</p>
+    <button className="primary" onClick={()=>{
+      setParentForm({student_id:'',password:''});
+      setParentModal(true);
+    }}>
+      + Buat Akun Orang Tua
+    </button>
+  </div>
+
+  <div className="table-wrap">
+    <table>
+      <thead>
+        <tr>
+          <th>Nama Siswa</th>
+          <th>NISN</th>
+          <th>Status Akun</th>
+          <th>Password Awal</th>
+        </tr>
+      </thead>
+      <tbody>
+        {parentAccounts.map(account=>{
+          const student=students.find(s=>s.id===account.student_id);
+          return <tr key={account.id}>
+            <td>{student?.name||'Siswa tidak ditemukan'}</td>
+            <td>{account.username_nisn}</td>
+            <td>{account.is_active?'Aktif':'Nonaktif'}</td>
+            <td>{account.must_change_password?'Belum diganti':'Sudah diganti'}</td>
+          </tr>;
+        })}
+        {!parentAccounts.length&&<tr>
+          <td colSpan="4">Belum ada akun Orang Tua.</td>
+        </tr>}
+      </tbody>
+    </table>
+  </div>
+</>}
 {tab==='teachers'&&<>
   <div className="toolbar-actions">
     <button className="primary" onClick={()=>openTeacher()}>
@@ -2638,6 +2736,48 @@ const tabs=[
   </form>
 </div>}
 
+{parentModal&&<div className="overlay" onClick={()=>setParentModal(false)}>
+  <form className="modal" onSubmit={createParentAccount} onClick={e=>e.stopPropagation()}>
+    <div className="modal-head">
+      <h3>Buat Akun Orang Tua</h3>
+      <button type="button" className="icon-btn" onClick={()=>setParentModal(false)}>
+        <X/>
+      </button>
+    </div>
+
+    <div className="form-grid">
+      <label>Pilih Siswa
+        <select required value={parentForm.student_id}
+          onChange={e=>setParentForm({...parentForm,student_id:e.target.value})}>
+          <option value="">Pilih siswa</option>
+          {students.filter(s=>s.is_active!==false&&/^\d{10}$/.test(s.nisn||'')).map(s=>
+            <option key={s.id} value={s.id}>
+              {s.name} — {s.nisn}
+            </option>
+          )}
+        </select>
+      </label>
+
+      <label>Password Awal
+        <input type="password" minLength="8" required
+          value={parentForm.password}
+          onChange={e=>setParentForm({...parentForm,password:e.target.value})}
+          placeholder="Minimal 8 karakter"/>
+      </label>
+    </div>
+
+    <p>Username Orang Tua menggunakan NISN siswa.</p>
+
+    <div className="modal-actions">
+      <button type="button" className="secondary" onClick={()=>setParentModal(false)}>
+        Batal
+      </button>
+      <button className="primary" disabled={parentBusy}>
+        {parentBusy?'Membuat akun...':'Buat Akun'}
+      </button>
+    </div>
+  </form>
+</div>}
 
 {adminImportOpen&&<div className="overlay" onClick={()=>!adminImportBusy&&setAdminImportOpen(false)}>
  <form className="modal" onSubmit={e=>{e.preventDefault();saveAdminStudentImport()}} onClick={e=>e.stopPropagation()}>
