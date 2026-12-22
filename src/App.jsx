@@ -2066,22 +2066,44 @@ async function saveAdminStudentImport() {
         continue;
       }
 
-      const { data, error: accountError } =
-        await supabase.functions.invoke('hyper-endpoint', {
-          body: { nisn }
-        });
+      
+const { data, error: accountError } =
+  await supabase.functions.invoke('hyper-endpoint', {
+    body: {
+      nisn: String(student.nisn).trim()
+    }
+  });
 
-      if (accountError) {
-        accountFailures.push(
-          `${student.name}: ${accountError.message}`
-        );
-      } else if (!data?.success) {
-        accountFailures.push(
-          `${student.name}: ${data?.error || 'Gagal membuat akun'}`
-        );
-      } else {
-        accountSuccess++;
-      }
+if (accountError) {
+  console.error('Kesalahan pembuatan akun orang tua:', accountError);
+
+  let detail = accountError.message;
+
+  try {
+    const response = await accountError.context?.json();
+    detail = response?.error || response?.message || detail;
+  } catch (e) {
+    console.error('Respons kesalahan tidak dapat dibaca:', e);
+  }
+
+  notify(
+    'Siswa berhasil disimpan, tetapi akun orang tua gagal dibuat: ' + detail
+  );
+} else if (!data?.success) {
+  console.error('Respons Edge Function:', data);
+
+  notify(
+    'Siswa berhasil disimpan, tetapi akun orang tua belum dibuat: ' +
+    (data?.error || 'Terjadi kesalahan.')
+  );
+} else {
+  console.log('Akun orang tua berhasil dibuat:', data);
+
+  notify(
+    'Siswa dan akun orang tua berhasil dibuat. Username dan password awal menggunakan NISN.'
+  );
+}
+
     }
 
     await load();
